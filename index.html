@@ -99,7 +99,6 @@ ul.rules li.warn::before{content:"✕";color:var(--danger);}
 .rule-note{background:var(--green-light);border:1px solid #CFE7D8;border-radius:10px;padding:14px;font-size:13px;color:var(--green-dark);line-height:1.5;margin-bottom:10px;}
 .result-fail{text-align:center;padding:6px 0;} .result-fail .big{font-size:38px;margin-bottom:4px;}
 .result-pass{text-align:center;}
-html.vip #vidGate{display:none !important;}
 html.vip #startQuizBtn{display:none !important;}
 .cert-frame{border:2px solid var(--gold);outline:6px solid var(--green-light);outline-offset:-10px;position:relative;background:linear-gradient(180deg,#FFFEF9,var(--card));}
 .stamp{width:130px;height:130px;margin:4px auto 12px;border:5px solid var(--green);border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--green-dark);font-family:'Poppins',sans-serif;font-weight:800;font-size:13px;text-align:center;line-height:1.25;transform:rotate(-12deg) scale(0.4);opacity:0;animation:stampin .5s cubic-bezier(.2,1.6,.4,1) .15s forwards;position:relative;}
@@ -1540,7 +1539,20 @@ function videoSummary(){
   return { n, secs: Math.round(secs) };
 }
 function fmtClock(s){ s = Math.max(0, Math.round(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); }
+function vipVideoHtml(r, lang){   // VIP demo: show what the crew must watch (both languages) instead of the player
+  const L = LSR_VIDEO_LINKS[r.key], name = r.name[lang] || r.name.id;
+  const th = (id,label)=>`<div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:13px;margin-bottom:4px;">${label}</div>
+      <div style="position:relative;width:100%;padding-top:56.25%;background:#0b1f14;border-radius:10px;overflow:hidden;">
+        <img src="https://i.ytimg.com/vi/${id}/hqdefault.jpg" alt="${label}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" onerror="this.style.display='none'">
+        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:24px;">▶</div></div></div>`;
+  return `<div style="margin-top:16px;border:2px solid #FFC600;border-radius:12px;padding:14px;background:#FFFBEA;">
+    <div style="font-weight:800;color:#231f20;margin-bottom:6px;">🎬 ${T3(lang,'Life Saving Rule video — '+name,'Video Life Saving Rule — '+name,'Video Life Saving Rule — '+name)}</div>
+    <p class="desc" style="margin:0 0 6px;color:#231f20;"><b>${T3(lang,'In the real induction every crew member must watch this video all the way through. It cannot be skipped.','Pada induksi sebenarnya setiap kru wajib menonton video ini sampai selesai. Video tidak dapat dilewati.','Dalam induksi sebenar setiap kru wajib menonton video ini hingga habis. Video tidak boleh dilangkau.')}</b></p>
+    <p class="desc" style="margin:0 0 10px;color:#a00;font-weight:700;">${T3(lang,'This is a demo page, so you are allowed to skip it.','Ini halaman demo, jadi Anda boleh melewatinya.','Ini halaman demo, jadi anda dibenarkan melangkaunya.')}</p>
+    <div style="display:flex;gap:10px;">${th(vidId(L.en),'English')}${th(vidId(L.id),'Bahasa Indonesia')}</div></div>`;
+}
 function videoGateHtml(r, lang){
+  if(VIP_MODE) return vipVideoHtml(r, lang);
   const L = LSR_VIDEO_LINKS[r.key];
   const done = watchDone(r.key);
   const name = r.name[lang] || r.name.id;
@@ -2566,7 +2578,7 @@ function bind(){
 }
 
 /* ============ KEEP PROGRESS WHEN THE PAGE IS REFRESHED (pull-down, reload, tab restored) ============ */
-document.getElementById('verTag').textContent = 'v37';
+document.getElementById('verTag').textContent = 'v38';
 /* ---------- HSSE statistics view: Ctrl+Alt+M (laptop) or tap the version number 5 times (phone). Officer name + PIN, same as the sign-off. ---------- */
 (function(){
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2672,7 +2684,7 @@ document.getElementById('verTag').textContent = 'v37';
   document.addEventListener('fullscreenchange',soon);
   soon();
 })();
-const SAVE_KEY = 'mhi_progress_v1', BUILD_ID = '2026-12-v37-vip', SAVE_MAX_AGE = 6*3600*1000;
+const SAVE_KEY = 'mhi_progress_v1', BUILD_ID = '2026-12-v38-vip', SAVE_MAX_AGE = 6*3600*1000;
 const LOCAL_SAVE_KEY = 'mhi_progress_local_v1', LOCAL_MAX_AGE = 3*3600*1000;
 let resumeOffer = null;
 function saveProgress(){
