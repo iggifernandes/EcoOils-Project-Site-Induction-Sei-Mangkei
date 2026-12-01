@@ -99,6 +99,8 @@ ul.rules li.warn::before{content:"✕";color:var(--danger);}
 .rule-note{background:var(--green-light);border:1px solid #CFE7D8;border-radius:10px;padding:14px;font-size:13px;color:var(--green-dark);line-height:1.5;margin-bottom:10px;}
 .result-fail{text-align:center;padding:6px 0;} .result-fail .big{font-size:38px;margin-bottom:4px;}
 .result-pass{text-align:center;}
+html.vip #vidGate{display:none !important;}
+html.vip #startQuizBtn{display:none !important;}
 .cert-frame{border:2px solid var(--gold);outline:6px solid var(--green-light);outline-offset:-10px;position:relative;background:linear-gradient(180deg,#FFFEF9,var(--card));}
 .stamp{width:130px;height:130px;margin:4px auto 12px;border:5px solid var(--green);border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--green-dark);font-family:'Poppins',sans-serif;font-weight:800;font-size:13px;text-align:center;line-height:1.25;transform:rotate(-12deg) scale(0.4);opacity:0;animation:stampin .5s cubic-bezier(.2,1.6,.4,1) .15s forwards;position:relative;}
 .stamp::after{content:"";position:absolute;inset:8px;border:1.5px solid var(--green);border-radius:50%;}
@@ -1032,6 +1034,8 @@ const state = { lang:"en", pos: START_PARAM ? 1 : 0, visitor:{name:"",company:""
 let certNumber = "";
 let isAdminMode = (location.hash === '#admin');
 let previewMode = false;   // officer preview (Shift+Ctrl+Alt+M): videos count as watched, nothing is recorded or saved
+const VIP_MODE = new URLSearchParams(location.search).get('vip') === '1' || location.hash === '#vip';   // VIP demo link: skim every page, no videos, sample certificate, nothing recorded
+if(VIP_MODE){ previewMode = true; document.documentElement.classList.add('vip'); }
 let adminAuthed = false;
 let autoRestartTimer = null;
 
@@ -1590,7 +1594,7 @@ function loadYT(){
   return vidApiP;
 }
 function initVideoGate(key, onUnlock){
-  stopVideoGate();
+  stopVideoGate(); if(VIP_MODE) return;
   const root = document.getElementById('vidGate'); if(!root) return;
   const lang = state.lang, L = LSR_VIDEO_LINKS[key];
   const ids = { en: vidId(L.en), id: vidId(L.id) };
@@ -1763,6 +1767,7 @@ function viewResult(L,lang){
   const timeStr = now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
   const durationLabel = state.startTime ? formatDuration(now.getTime()-state.startTime) : '—';
   return `<div class="panel cert-frame"><div class="result-pass"><div class="stamp">${L.stampLine1}<br>${L.stampLine2}</div><h2>${L.passTitle}</h2>
+    ${VIP_MODE?'<p style="display:inline-block;margin:4px 0 10px;padding:4px 12px;border:2px solid #dd1d21;color:#dd1d21;font-weight:700;letter-spacing:.08em;">DEMO CERTIFICATE · SAMPLE ONLY</p>':''}
     <p class="desc">${L.passScore(state.score,finalQuestions.length,PASS_MARK)}</p>
     ${state.selfieDataUrl ? `<img id="selfieThumb" src="${state.selfieDataUrl}" class="selfie-thumb" alt="Verification photo">` : ''}
     </div>
@@ -1783,7 +1788,7 @@ function viewResult(L,lang){
     <button class="dl-btn" id="dlCertBtn">⬇ ${L.downloadCert}</button>
     <button class="dl-btn" id="shareCertBtn">↗ ${L.shareCert}</button>
     <p class="required-note" id="certSavedNote" style="color:var(--green-dark);display:none;">${L.certAutoSaved}</p>
-    ${GOOGLE_SHEET_WEBHOOK_URL ? `<p class="required-note" id="uploadStatus" style="color:${state.uploadStatus==='fail'?'var(--danger)':'var(--green-dark)'};">${uploadStatusText(L, state.uploadStatus)}</p>` : ''}
+    ${(GOOGLE_SHEET_WEBHOOK_URL && !VIP_MODE) ? `<p class="required-note" id="uploadStatus" style="color:${state.uploadStatus==='fail'?'var(--danger)':'var(--green-dark)'};">${uploadStatusText(L, state.uploadStatus)}</p>` : ''}
     <div class="warm-msg">
       <img src="data:image/png;base64,${LOGO_B64}" alt="EcoOils Mentari" class="warm-msg-logo">
       <p class="warm-msg-title">${L.warmTitle}</p>
@@ -2247,6 +2252,15 @@ async function genCertificateCanvas(){
     wrapCenteredText(ctx, UI[l2].verifyHint, cw/2, y, vw, 14);
   }
 
+  if(VIP_MODE){   // sample certificate: big red mark in the pixels, no QR, no verification code
+    ctx.save(); ctx.globalAlpha=0.16; ctx.fillStyle="#dd1d21"; ctx.font="800 74px Poppins, sans-serif"; ctx.textAlign="center";
+    ctx.translate(cw/2, ch/2); ctx.rotate(-Math.PI/6);
+    for(let wy=-ch*0.5; wy<=ch*0.5; wy+=260){ ctx.fillText("DEMO · SAMPLE", 0, wy); ctx.fillText("NOT VALID", 0, wy+80); }
+    ctx.restore();
+    ctx.save(); ctx.fillStyle="#dd1d21"; ctx.font="700 13px Poppins, sans-serif"; ctx.textAlign="center";
+    ctx.fillText("DEMO CERTIFICATE · SAMPLE ONLY · NOT VALID FOR SITE ACCESS", cw/2, ch-34); ctx.restore();
+  }
+
   ctx.restore();
   return canvas;
 }
@@ -2535,7 +2549,7 @@ function bind(){
     if(dlCertBtn) dlCertBtn.onclick = downloadCertPNG;
     const shareCertBtn = document.getElementById('shareCertBtn');
     if(shareCertBtn) shareCertBtn.onclick = shareCertPNG;
-    if(state.score >= PASS_MARK && !state.certAutoDownloaded){
+    if(state.score >= PASS_MARK && !state.certAutoDownloaded && !VIP_MODE){
       state.certAutoDownloaded = true;
       downloadCertPNG().then(()=>{
         const note = document.getElementById('certSavedNote');
@@ -2552,7 +2566,7 @@ function bind(){
 }
 
 /* ============ KEEP PROGRESS WHEN THE PAGE IS REFRESHED (pull-down, reload, tab restored) ============ */
-document.getElementById('verTag').textContent = 'v36';
+document.getElementById('verTag').textContent = 'v37';
 /* ---------- HSSE statistics view: Ctrl+Alt+M (laptop) or tap the version number 5 times (phone). Officer name + PIN, same as the sign-off. ---------- */
 (function(){
   const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2658,7 +2672,7 @@ document.getElementById('verTag').textContent = 'v36';
   document.addEventListener('fullscreenchange',soon);
   soon();
 })();
-const SAVE_KEY = 'mhi_progress_v1', BUILD_ID = '2026-11-v36-ms', SAVE_MAX_AGE = 6*3600*1000;
+const SAVE_KEY = 'mhi_progress_v1', BUILD_ID = '2026-12-v37-vip', SAVE_MAX_AGE = 6*3600*1000;
 const LOCAL_SAVE_KEY = 'mhi_progress_local_v1', LOCAL_MAX_AGE = 3*3600*1000;
 let resumeOffer = null;
 function saveProgress(){
@@ -2706,6 +2720,52 @@ document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState=
 loadProgress();
 render();
 flushPending();
+
+/* ---- VIP demo link (?vip=1): no PIN. Skim every page without the videos, then get a sample certificate. Nothing is recorded or saved. ---- */
+(function(){
+  if(!VIP_MODE) return;
+  const opened = Date.now();
+  resumeOffer = null; try{ sessionStorage.removeItem(SAVE_KEY); localStorage.removeItem(LOCAL_SAVE_KEY); }catch(e){}
+  document.body.style.paddingBottom = '90px'; document.body.style.paddingTop = '24px';
+  const top = document.createElement('div');
+  top.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9998;background:#FFC600;color:#231f20;text-align:center;font:600 12px Jost,Arial,sans-serif;letter-spacing:.06em;padding:4px 8px;';
+  top.textContent = 'VIP DEMO · nothing is recorded · sample certificate only'; document.body.appendChild(top);
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:9998;background:#231f20;color:#fff;border-radius:30px;padding:8px 10px;display:flex;align-items:center;gap:8px;font:500 15px Jost,Arial,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.3);max-width:96vw;';
+  const btn = 'background:#44a276;color:#fff;border:0;border-radius:20px;padding:10px 16px;font:inherit;cursor:pointer;';
+  bar.innerHTML = '<button id="vpBack" style="'+btn+'">◀ Back</button><span id="vpTxt" style="min-width:96px;text-align:center;"></span><button id="vpNext" style="'+btn+'">Next ▶</button><button id="vpExit" style="background:transparent;color:#fff;border:1px solid #888;border-radius:20px;padding:9px 12px;font:inherit;cursor:pointer;">Restart</button><a href="https://iggifernandes.github.io/EcoOils-Project-Demo-Hub/" style="background:transparent;color:#fff;border:1px solid #888;border-radius:20px;padding:9px 12px;font:inherit;text-decoration:none;">Demo Hub</a>';
+  document.body.appendChild(bar);
+  const lastIdx = ()=>flow.findIndex(f=>f.type==='assessment-intro');
+  const resIdx = ()=>flow.findIndex(f=>f.type==='result');
+  const onRes = ()=>flow[state.pos] && flow[state.pos].type==='result';
+  function makeCert(){
+    const nm = (document.getElementById('vipName')||{}).value || '';
+    const v = state.visitor;
+    v.name = nm.trim() || 'VIP Guest'; v.company = v.company || 'Guest of EcoOils'; v.host = v.host || 'EcoOils HSSE'; v.hostName = v.hostName || 'HSSE Manager';
+    v.purpose = v.purpose || 'Client / management / regulatory visit'; v.idnum = v.idnum || 'DEMO0000'; v.cc = v.cc || '+62'; v.hostPhone = v.hostPhone || '';
+    if(!state.paperBuilt){ buildPaper(); state.paperBuilt = true; }
+    state.score = finalQuestions.length; state.attempts = 0; state.startTime = state.startTime || opened;
+    certNumber = 'MTR-HSSE-DEMO-000'; verifyCode = '';
+    state.pos = resIdx(); render(); window.scrollTo(0,0);
+  }
+  function upd(){
+    const l = lastIdx(), r = onRes(), t = document.getElementById('vpTxt'), b = document.getElementById('vpBack'), n = document.getElementById('vpNext');
+    t.textContent = r ? 'Demo certificate' : 'Page '+(state.pos+1)+' / '+(l+1);
+    b.disabled = (!r && state.pos<=0); b.style.opacity = b.disabled ? .4 : 1;
+    n.style.display = r ? 'none' : '';
+    n.textContent = state.pos>=l ? '🎓 Demo certificate' : 'Next ▶';
+    const f = flow[state.pos], host = document.getElementById('cardHost');
+    if(f && f.type==='assessment-intro' && host && !document.getElementById('vipBox')){
+      const d = document.createElement('div'); d.id = 'vipBox'; d.className = 'panel'; d.style.marginTop = '14px';
+      d.innerHTML = '<div class="eyebrow">VIP demo</div><p class="desc">The assessment and the verification photo are skipped in this demo. Type a name for the sample certificate (optional), then tap <b>Demo certificate</b> below.</p><div class="field"><input id="vipName" type="text" maxlength="40" placeholder="Name on the demo certificate (optional)" autocomplete="off"></div>';
+      host.appendChild(d);
+    }
+  }
+  document.getElementById('vpBack').onclick = ()=>{ if(onRes()){ state.pos = lastIdx(); } else if(state.pos>0){ state.pos--; } render(); window.scrollTo(0,0); upd(); };
+  document.getElementById('vpNext').onclick = ()=>{ if(state.pos>=lastIdx()){ makeCert(); } else { state.pos++; render(); window.scrollTo(0,0); } upd(); };
+  document.getElementById('vpExit').onclick = ()=>{ location.href = location.pathname + '?vip=1'; };
+  setInterval(upd, 400); upd();
+})();
 </script>
 </body>
 </html>
